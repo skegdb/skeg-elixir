@@ -1,6 +1,6 @@
-"""Runs the unit suite once per mutant on a scratch copy of HEAD.
+"""Runs the unit suite once per mutant on a scratch copy of a given revision.
 
-    python3 test/mutants.py <scratch-dir> <log-file>
+    python3 test/mutants.py <scratch-dir> <log-file> <revision>
 
 Each mutant replaces one exact, unique snippet and names the tests expected
 to catch it. Every run is classified:
@@ -253,15 +253,19 @@ def run_one(work, backup, log, name, rel, old, new, expected):
 
 
 def main() -> int:
-    scratch, log_path = Path(sys.argv[1]), Path(sys.argv[2])
+    scratch, log_path, revision = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     project = Path(__file__).resolve().parent.parent
     work = scratch / "project"
     if work.exists():
         shutil.rmtree(work)
-    # The committed tree, not the working tree: uncommitted edits must not
-    # decide the result recorded against a commit.
+    # The named commit, not HEAD or the working tree: commits made while the
+    # run waits for the host must not change what it measures.
+    sources = subprocess.run(["git", "rev-parse", "--verify", revision + "^{commit}"],
+                             cwd=project, capture_output=True, text=True, check=True).stdout.strip()
+    runner = subprocess.run(["git", "hash-object", __file__], cwd=project,
+                            capture_output=True, text=True, check=True).stdout.strip()
     work.mkdir(parents=True)
-    archive = subprocess.run(["git", "archive", "HEAD"], cwd=project, capture_output=True, check=True)
+    archive = subprocess.run(["git", "archive", sources], cwd=project, capture_output=True, check=True)
     subprocess.run(["tar", "-x", "-C", str(work)], input=archive.stdout, check=True)
     backup = scratch / "lib-backup"
     if backup.exists():
@@ -269,6 +273,7 @@ def main() -> int:
     shutil.copytree(work / "lib", backup)
 
     with log_path.open("a") as log:
+        log.write(f"sources {sources}\nrunner blob {runner}\n")
         status, failed, detail = suite(work)
         log.write(f"baseline {status} failed={failed}\n")
         if status != "passed":
