@@ -15,6 +15,7 @@ from pathlib import Path
 
 R = "lib/skeg/resp.ex"
 C = "lib/skeg/command.ex"
+N = "lib/skeg/connection.ex"
 
 MUTANTS = [
     ("resp:line-short-consume", R,
@@ -86,6 +87,45 @@ MUTANTS = [
     ("command:trailing-bytes-accepted", C,
      "  defp check_finite(<<>>), do: :ok\n",
      "  defp check_finite(<<>>), do: :ok\n  defp check_finite(<<_::binary-size(n)>>) when n < 4, do: :ok\n"),
+    ("conn:queued-deadline-ignored", N,
+     "      deadline <= now() ->",
+     "      false ->"),
+    ("conn:trailing-data-accepted", N,
+     "      {:ok, _value, _rest, _} when count == 1 ->\n        {:error, error(:outcome_unknown, :trailing_data)}",
+     "      {:ok, value, _rest, _} when count == 1 ->\n        {:ok, Enum.reverse([value | acc])}"),
+    ("conn:no-poll-before-send", N,
+     "case poll(state.socket) do",
+     "case :idle do"),
+    ("conn:lost-socket-left-open", N,
+     "  defp drop(state) do\n    :gen_tcp.close(state.socket)\n",
+     "  defp drop(state) do\n"),
+    ("conn:always-reconnect", N,
+     "defp exchange(%{socket: nil, reconnect: false} = state",
+     "defp exchange(%{socket: nil, reconnect: :never} = state"),
+    ("conn:reply-size-unchecked", N,
+     "if received > max_bytes,",
+     "if false,"),
+    ("conn:deadline-renewed-per-recv", N,
+     ":gen_tcp.recv(socket, 0, max(deadline - now(), 0))",
+     ":gen_tcp.recv(socket, 0, 5_000)"),
+    ("conn:top-level-error-as-ok", N,
+     "  defp result(:command, [%Error{} = error]), do: {:error, error}\n",
+     ""),
+    ("conn:queued-behind-close-unknown", N,
+     "when reason in [:noproc, :normal] -> {:error, error(:not_sent, :closed)}",
+     "when reason in [:noproc] -> {:error, error(:not_sent, :closed)}"),
+    ("conn:init-stop-crashes-caller", N,
+     "      {:error, error} -> {:error, error}\n    end\n  end\n\n  @impl true\n  def handle_call(:close",
+     "      {:error, error} -> {:stop, error}\n    end\n  end\n\n  @impl true\n  def handle_call(:close"),
+    ("conn:pipeline-limit-unchecked", N,
+     "      count > state.max_pipeline ->",
+     "      false ->"),
+    ("conn:request-size-unchecked", N,
+     "      size > state.max_request_bytes ->",
+     "      false ->"),
+    ("conn:handshake-any-reply", N,
+     "other -> {:error, error(:unexpected_reply, other)}",
+     "_other -> :ok"),
 ]
 
 
