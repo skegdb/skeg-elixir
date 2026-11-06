@@ -8,11 +8,13 @@ defmodule Skeg.MixProject do
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
-      deps: deps()
+      deps: deps(),
+      description: "Elixir client for skeg: key-value and vector commands over RESP3.",
+      package: package(),
+      docs: [main: "readme", extras: ["README.md"]]
     ]
   end
 
-  # Run "mix help compile.app" to learn about applications.
   def application do
     [
       extra_applications: [:logger]
@@ -22,11 +24,15 @@ defmodule Skeg.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
-  # Run "mix help deps" to learn about dependencies.
   defp deps do
+    [{:ex_doc, "~> 0.38", only: :dev, runtime: false}]
+  end
+
+  defp package do
     [
-      # {:dep_from_hexpm, "~> 0.3.0"},
-      # {:dep_from_git, git: "https://github.com/elixir-lang/my_dep.git", tag: "0.1.0"}
+      licenses: ["Apache-2.0"],
+      links: %{"Skeg engine" => "https://github.com/skegdb/skeg"},
+      files: ["lib", "mix.exs", "README.md", "LICENSE", ".formatter.exs"]
     ]
   end
 end

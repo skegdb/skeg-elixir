@@ -6,7 +6,7 @@ defmodule Skeg.LiveTest do
   Run with `test/live.sh`. Requires `SKEG_SERVER_MANIFEST` and
   `SKEG_CLI_MANIFEST` (schema 1: binary path, SHA-256, source commit); a
   missing or mismatched manifest fails every case. The suite fails unless
-  exactly 17 cases ran, none failed, and the server exited with status
+  exactly 18 cases ran, none failed, and the server exited with status
   0 after SIGTERM. `SKEG_TEST_EVIDENCE_DIR`, when set, receives the server
   log.
   """
@@ -17,7 +17,7 @@ defmodule Skeg.LiveTest do
   alias Skeg.Test.{LiveServer, Proxy}
 
   @moduletag :live
-  @cases 17
+  @cases 18
   @dim 8
   @alice {"alice", "alice-live-pw-1"}
   @bob {"bob", "bob-live-pw-2"}
@@ -204,24 +204,24 @@ defmodule Skeg.LiveTest do
 
   test "durable index lifecycle", %{port: port} do
     conn = open(port, @alice)
-    assert Vector.create(conn, "docs", @dim) == :ok
-    assert {:ok, info} = Vector.info(conn, "docs")
+    assert Vector.create(conn, "life", @dim) == :ok
+    assert {:ok, info} = Vector.info(conn, "life")
     assert %Vector.Info{dim: @dim, kind: :tq2, backend: :disk, persistence: :durable} = info
     assert is_binary(info.incarnation)
 
     for id <- 1..20,
-        do: assert(Vector.set(conn, "docs", id, embedding(id), payload: payload(id)) == :ok)
+        do: assert(Vector.set(conn, "life", id, embedding(id), payload: payload(id)) == :ok)
 
     max_id = 18_446_744_073_709_551_615
-    assert Vector.set(conn, "docs", max_id, embedding(99)) == :ok
+    assert Vector.set(conn, "life", max_id, embedding(99)) == :ok
 
-    assert Vector.get(conn, "docs", 7) == {:ok, embedding(7)}
-    assert Vector.get(conn, "docs", 12_345) == {:ok, nil}
+    assert Vector.get(conn, "life", 7) == {:ok, embedding(7)}
+    assert Vector.get(conn, "life", 12_345) == {:ok, nil}
 
-    assert {:ok, [%Vector.Hit{id: 7} | _]} = Vector.search(conn, "docs", embedding(7), 3)
+    assert {:ok, [%Vector.Hit{id: 7} | _]} = Vector.search(conn, "life", embedding(7), 3)
 
     assert {:ok, italian} =
-             Vector.search(conn, "docs", embedding(7), 20,
+             Vector.search(conn, "life", embedding(7), 20,
                search_list: 64,
                with_payload: true,
                filter: "lang = it"
@@ -234,12 +234,12 @@ defmodule Skeg.LiveTest do
       assert hit.payload == payload(hit.id)
     end
 
-    assert {:ok, [%Vector.Hit{id: ^max_id}]} = Vector.search(conn, "docs", embedding(99), 1)
+    assert {:ok, [%Vector.Hit{id: ^max_id}]} = Vector.search(conn, "life", embedding(99), 1)
 
-    assert Vector.delete(conn, "docs", 20) == {:ok, true}
-    assert Vector.delete(conn, "docs", 20) == {:ok, false}
+    assert Vector.delete(conn, "life", 20) == {:ok, true}
+    assert Vector.delete(conn, "life", 20) == {:ok, false}
     assert {:ok, indexes} = Vector.list(conn)
-    assert %Vector.Summary{dim: @dim} = Enum.find(indexes, &(&1.name == "docs"))
+    assert %Vector.Summary{dim: @dim} = Enum.find(indexes, &(&1.name == "life"))
   end
 
   test "batch reports each item", %{port: port} do
@@ -362,6 +362,35 @@ defmodule Skeg.LiveTest do
     assert Server.whoami(conn) == {:ok, before}
     assert KV.get(open(port, @bob), "after-cut") == {:ok, "x"}
     Proxy.stop(proxy)
+  end
+
+  # ── README ───────────────────────────────────────────────────────────
+
+  # Runs the usage example of the README that ships with the package,
+  # pointed at this server as alice.
+  test "the README example runs", %{port: port} do
+    dir = Mix.Project.deps_paths()[:skeg] || File.cwd!()
+    readme = File.read!(Path.join(dir, "README.md"))
+
+    [code] =
+      for [_, block] <- Regex.scan(~r/```elixir\n(.*?)```/s, readme),
+          block =~ "Skeg.start_link(host:",
+          do: block
+
+    {alice, password} = @alice
+
+    code =
+      code
+      |> replace_once("port: 6379", "port: #{port}")
+      |> replace_once(~s({"alice", "secret"}), inspect({alice, password}))
+
+    {result, _binding} = Code.eval_string(code)
+    assert result == :ok
+  end
+
+  defp replace_once(code, from, to) do
+    assert [_, _] = String.split(code, from), "README example no longer has #{from}"
+    String.replace(code, from, to)
   end
 
   # ── Restart ──────────────────────────────────────────────────────────
