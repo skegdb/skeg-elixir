@@ -25,9 +25,6 @@ defmodule Skeg.Command do
   """
   @spec vector([number()] | binary()) :: binary()
   def vector(packed) when is_binary(packed) do
-    if rem(byte_size(packed), 4) != 0,
-      do: raise(ArgumentError, "a packed vector must be a whole number of f32 values")
-
     check_finite(packed)
     packed
   end
@@ -47,8 +44,11 @@ defmodule Skeg.Command do
 
   defp pack(_, _), do: raise(ArgumentError, "vector components must be numbers")
 
-  # Infinity and NaN do not match a float segment on the BEAM.
+  # Infinity and NaN do not match a float segment on the BEAM; neither do
+  # 1 to 3 trailing bytes.
   defp check_finite(<<_::float-little-32, rest::binary>>), do: check_finite(rest)
   defp check_finite(<<>>), do: :ok
-  defp check_finite(_), do: raise(ArgumentError, "vector components must be finite f32 values")
+
+  defp check_finite(_),
+    do: raise(ArgumentError, "a vector must hold whole, finite f32 values")
 end
