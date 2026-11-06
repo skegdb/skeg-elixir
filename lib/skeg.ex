@@ -35,8 +35,14 @@ defmodule Skeg do
 
     * `:host` - default `"127.0.0.1"`
     * `:port` - default `6379`
-    * `:auth` - `{username, password}`; the password may be a zero-arity
-      function, which keeps it out of supervisor child specs
+    * `:auth` - `{username, password}`. The password may be a zero-arity
+      function that returns it, which keeps it out of supervisor child specs.
+      Printing the connection's state does not show the password, but it is
+      not erased from memory: without `:reconnect` the connection drops it
+      after the handshake; with `:reconnect` it keeps it to authenticate
+      again, recoverable by anyone who can inspect the process. To keep only
+      a reference, pass a function that fetches the password from a secret
+      store.
     * `:timeout` - deadline in ms for the handshake, default `5000`
     * `:connect_timeout` - ms to open the TCP connection, default `5000`
     * `:max_reply_bytes` - largest reply, or sum of replies of a pipeline,

@@ -77,11 +77,34 @@ defmodule Skeg.ConnectionTest do
     assert Peer.outcome(peer) == :ok
   end
 
-  test "the password stays out of the process state and status" do
+  test "the password does not appear when the state or status is printed" do
     {port, _peer} = Peer.start(handshake(["AUTH", "alice", "s3cret-pw"]))
-    {:ok, conn} = start(port, auth: {"alice", "s3cret-pw"})
+    {:ok, conn} = start(port, auth: {"alice", "s3cret-pw"}, reconnect: true)
     refute inspect(:sys.get_state(conn)) =~ "s3cret-pw"
     refute inspect(:sys.get_status(conn)) =~ "s3cret-pw"
+  end
+
+  test "without reconnection the password is dropped after the handshake" do
+    {port, _peer} = Peer.start(handshake(["AUTH", "alice", "s3cret-pw"]))
+    {:ok, conn} = start(port, auth: {"alice", "s3cret-pw"})
+    refute reachable?(:sys.get_state(conn), "s3cret-pw")
+  end
+
+  test "with reconnection a password given as text stays reachable in the state" do
+    # Documented limit: the owner needs it to authenticate again.
+    {port, _peer} = Peer.start(handshake(["AUTH", "alice", "s3cret-pw"]))
+    {:ok, conn} = start(port, auth: {"alice", "s3cret-pw"}, reconnect: true)
+    assert reachable?(:sys.get_state(conn), "s3cret-pw")
+  end
+
+  test "with reconnection a password source keeps only the source in the state" do
+    {:ok, vault} = Agent.start_link(fn -> "s3cret-pw" end)
+    {port, _peer} = Peer.start(handshake(["AUTH", "alice", "s3cret-pw"]))
+
+    {:ok, conn} =
+      start(port, auth: {"alice", fn -> Agent.get(vault, & &1) end}, reconnect: true)
+
+    refute reachable?(:sys.get_state(conn), "s3cret-pw")
   end
 
   # ── Replies and deadlines ────────────────────────────────────────────
@@ -429,6 +452,19 @@ defmodule Skeg.ConnectionTest do
     refute Error.temporary?(%Error{kind: :server, code: "ERR", message: "BACKPRESSURE"})
     refute Error.temporary?(%Error{kind: :not_sent, reason: :deadline_exceeded})
   end
+
+  # Whether `secret` occurs anywhere in `term`, closure environments included.
+  defp reachable?(term, secret) when is_binary(term), do: :binary.match(term, secret) != :nomatch
+
+  defp reachable?(term, secret) when is_function(term) do
+    {:env, env} = :erlang.fun_info(term, :env)
+    reachable?(env, secret)
+  end
+
+  defp reachable?(term, secret) when is_tuple(term), do: reachable?(Tuple.to_list(term), secret)
+  defp reachable?(%{} = term, secret), do: reachable?(Map.to_list(term), secret)
+  defp reachable?([head | tail], secret), do: reachable?(head, secret) or reachable?(tail, secret)
+  defp reachable?(_term, _secret), do: false
 
   defp wait_until(check, attempts \\ 100) do
     cond do

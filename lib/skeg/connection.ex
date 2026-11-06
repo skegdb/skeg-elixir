@@ -54,8 +54,11 @@ defmodule Skeg.Connection do
     GenServer.start_link(__MODULE__, config, gen_opts)
   end
 
-  # The password is wrapped in a function here, in the caller, so that it is
-  # never part of the process state or of the arguments of `init/1`.
+  # The password is wrapped in a function so that printing the state or the
+  # status does not show it. The function still holds it: anyone who can
+  # inspect the process can recover it. Without reconnection it is dropped
+  # after the handshake; with reconnection it stays, unless the caller gives
+  # a function that fetches it from elsewhere.
   defp auth(nil), do: nil
 
   defp auth({user, password}) when is_binary(user) and is_binary(password),
@@ -95,7 +98,8 @@ defmodule Skeg.Connection do
   @impl true
   def init(config) do
     case open(config, now() + config.timeout) do
-      {:ok, socket} -> {:ok, %{config | socket: socket}}
+      {:ok, socket} when config.reconnect -> {:ok, %{config | socket: socket}}
+      {:ok, socket} -> {:ok, %{config | socket: socket, auth: nil}}
       {:error, error} -> {:error, error}
     end
   end
