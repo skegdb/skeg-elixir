@@ -1,4 +1,4 @@
-"""Runs the unit suite once per mutant on a scratch copy of this project.
+"""Runs the unit suite once per mutant on a scratch copy of HEAD.
 
     python3 test/mutants.py <scratch-dir> <log-file>
 
@@ -105,7 +105,11 @@ def main() -> int:
     work = scratch / "project"
     if work.exists():
         shutil.rmtree(work)
-    shutil.copytree(project, work, ignore=shutil.ignore_patterns(".git", "deps"))
+    # The committed tree, not the working tree: uncommitted edits must not
+    # decide the result recorded against a commit.
+    work.mkdir(parents=True)
+    archive = subprocess.run(["git", "archive", "HEAD"], cwd=project, capture_output=True, check=True)
+    subprocess.run(["tar", "-x", "-C", str(work)], input=archive.stdout, check=True)
     backup = scratch / "lib-backup"
     if backup.exists():
         shutil.rmtree(backup)
