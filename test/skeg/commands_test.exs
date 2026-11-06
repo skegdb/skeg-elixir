@@ -482,14 +482,16 @@ defmodule Skeg.CommandsTest do
 
   # ── Per-call timeout ─────────────────────────────────────────────────
 
-  # A connection whose peer receives `args` and never answers.
-  defp unanswered(args) do
+  # A connection whose peer receives `args` and answers `reply` after
+  # 500 ms: a call with a shorter timeout gets the timeout, not the reply.
+  defp late(args, reply) do
     {port, _peer} =
       Peer.start([
         {:expect, cmd(["HELLO", "3"])},
         {:send, "%1\r\n+server\r\n+skeg\r\n"},
         {:expect, cmd(args)},
-        {:pause, 500}
+        {:pause, 500},
+        {:send, reply}
       ])
 
     {:ok, conn} = Skeg.start_link(port: port)
@@ -499,15 +501,15 @@ defmodule Skeg.CommandsTest do
   @timed_out {:error, %Error{kind: :outcome_unknown, reason: :timeout}}
 
   test "wrappers pass the timeout option to the request" do
-    assert KV.get(unanswered(["GET", "k"]), "k", timeout: 50) == @timed_out
+    assert KV.get(late(["GET", "k"], bulk("v")), "k", timeout: 50) == @timed_out
 
-    conn = unanswered(["SKEG.VSEARCH", "docs", "1", "0", f32([1.0])])
+    conn = late(["SKEG.VSEARCH", "docs", "1", "0", f32([1.0])], arr([]))
     assert Vector.search(conn, "docs", [1.0], 1, timeout: 50) == @timed_out
 
     args = @create ++ ["tq2", "BACKEND", "disk", "PERSISTENCE", "durable"]
-    assert Vector.create(unanswered(args), "docs", 4, timeout: 50) == @timed_out
+    assert Vector.create(late(args, simple("OK")), "docs", 4, timeout: 50) == @timed_out
 
-    conn = unanswered(["SKEG.VSET", "docs", "1", f32([1.0])])
+    conn = late(["SKEG.VSET", "docs", "1", f32([1.0])], simple("OK"))
     assert Vector.set(conn, "docs", 1, [1.0], timeout: 50) == @timed_out
   end
 end
