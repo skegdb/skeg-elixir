@@ -148,6 +148,18 @@ defmodule Skeg.CommandsTest do
       assert {:map, _} = caps.raw
     end
 
+    test "a read-only server is reported as read-only" do
+      reply =
+        String.replace(
+          capabilities(),
+          "+access_mode\r\n+read-write",
+          "+access_mode\r\n+read-only"
+        )
+
+      {conn, _} = answering(["SKEG.CAPABILITIES"], reply)
+      assert {:ok, %{read_only: true}} = Server.capabilities(conn)
+    end
+
     test "capabilities missing a field are an unexpected reply" do
       reply = map([{"version", bulk("0.8.0")}])
       {conn, _} = answering(["SKEG.CAPABILITIES"], reply)
@@ -470,18 +482,32 @@ defmodule Skeg.CommandsTest do
 
   # ── Per-call timeout ─────────────────────────────────────────────────
 
-  test "wrappers pass the timeout option to the request" do
+  # A connection whose peer receives `args` and never answers.
+  defp unanswered(args) do
     {port, _peer} =
       Peer.start([
         {:expect, cmd(["HELLO", "3"])},
         {:send, "%1\r\n+server\r\n+skeg\r\n"},
-        {:expect, cmd(["GET", "k"])},
+        {:expect, cmd(args)},
         {:pause, 500}
       ])
 
     {:ok, conn} = Skeg.start_link(port: port)
+    conn
+  end
 
-    assert KV.get(conn, "k", timeout: 50) ==
-             {:error, %Error{kind: :outcome_unknown, reason: :timeout}}
+  @timed_out {:error, %Error{kind: :outcome_unknown, reason: :timeout}}
+
+  test "wrappers pass the timeout option to the request" do
+    assert KV.get(unanswered(["GET", "k"]), "k", timeout: 50) == @timed_out
+
+    conn = unanswered(["SKEG.VSEARCH", "docs", "1", "0", f32([1.0])])
+    assert Vector.search(conn, "docs", [1.0], 1, timeout: 50) == @timed_out
+
+    args = @create ++ ["tq2", "BACKEND", "disk", "PERSISTENCE", "durable"]
+    assert Vector.create(unanswered(args), "docs", 4, timeout: 50) == @timed_out
+
+    conn = unanswered(["SKEG.VSET", "docs", "1", f32([1.0])])
+    assert Vector.set(conn, "docs", 1, [1.0], timeout: 50) == @timed_out
   end
 end
