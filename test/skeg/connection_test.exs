@@ -345,6 +345,26 @@ defmodule Skeg.ConnectionTest do
     assert Peer.outcome(peer) == :ok
   end
 
+  test "with reconnection, a connection closed while idle is reopened for the same request" do
+    {port, peer} =
+      Peer.start_many([
+        handshake() ++ [:close],
+        handshake() ++ [{:expect, cmd(["GET", "k"])}, {:send, "$1\r\n1\r\n"}]
+      ])
+
+    {:ok, conn} = start(port, reconnect: true)
+    Process.sleep(100)
+    assert Skeg.command(conn, ["GET", "k"]) == {:ok, "1"}
+    assert Peer.outcome(peer) == :ok
+  end
+
+  test "without reconnection, a connection closed while idle refuses the request unsent" do
+    {conn, peer} = connected([:close])
+    Process.sleep(100)
+    assert Skeg.command(conn, ["GET", "k"]) == {:error, not_sent(:closed)}
+    assert Peer.outcome(peer) == :ok
+  end
+
   test "a failed reconnection reports the request as not sent" do
     {conn, _peer} = connected([{:expect, cmd(["X"])}, :close], reconnect: true)
     assert Skeg.command(conn, ["X"]) == {:error, unknown(:peer_closed)}

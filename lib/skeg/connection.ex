@@ -164,6 +164,10 @@ defmodule Skeg.Connection do
           {:error, error} -> {:error, error, drop(state)}
         end
 
+      # Nothing was sent yet, so this request may open the new connection.
+      :closed when state.reconnect ->
+        exchange(drop(state), payload, count, deadline)
+
       reason ->
         {:error, error(:not_sent, reason), drop(state)}
     end

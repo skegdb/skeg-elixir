@@ -28,8 +28,10 @@ defmodule Skeg do
   request. See `Skeg.Error` for what each error proves about the request.
 
   Requests are never retried. With `reconnect: true`, the request after a
-  lost connection opens a new one and authenticates again first; without it,
-  requests after a loss fail with `:not_sent`.
+  lost connection opens a new one and authenticates again first. That
+  includes a connection the server closed while idle: the loss is found
+  before sending, so the same request goes on the new connection. Without
+  `:reconnect`, requests after a loss fail with `:not_sent`.
 
   ## Options
 
