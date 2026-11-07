@@ -104,7 +104,11 @@ defmodule Skeg.Test.LiveServer do
   def port(pid), do: GenServer.call(pid, :port)
 
   @doc "`:ok` for a clean stop, `{:error, reason}` otherwise. The process ends either way."
-  def stop(pid), do: GenServer.call(pid, :stop, 3 * @grace)
+  def stop(pid) do
+    GenServer.call(pid, :stop, 3 * @grace)
+  catch
+    :exit, reason -> {:error, "server owner exited: #{inspect(reason)}"}
+  end
 
   @doc "Stops cleanly and starts the same binary and flags on the same data directory."
   def restart(pid), do: GenServer.call(pid, :restart, @start_deadline + 3 * @grace)
@@ -129,7 +133,8 @@ defmodule Skeg.Test.LiveServer do
          {:ok, state} <- launch(state) do
       {:reply, {:ok, state.port}, state}
     else
-      {:error, reason} -> {:stop, :normal, {:error, reason}, state}
+      # No server runs any more; `stop/1` reports this error.
+      {:error, reason} -> {:reply, {:error, reason}, %{state | os: {:failed, reason}}}
     end
   end
 
@@ -219,6 +224,9 @@ defmodule Skeg.Test.LiveServer do
 
   defp terminate_server(%{os: {:exited, status}}),
     do: {:error, "server had already exited with status #{status}"}
+
+  defp terminate_server(%{os: {:failed, reason}}),
+    do: {:error, "restart failed: #{reason}"}
 
   defp terminate_server(%{os: {os, pid}}) do
     System.cmd("kill", ["-TERM", Integer.to_string(pid)])
