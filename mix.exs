@@ -32,7 +32,7 @@ defmodule Skeg.MixProject do
     [
       licenses: ["Apache-2.0"],
       links: %{"Skeg engine" => "https://github.com/skegdb/skeg"},
-      files: ["lib", "mix.exs", "README.md", "LICENSE", ".formatter.exs"]
+      files: ["lib", "mix.exs", "README.md", "docs/elixir-guide.md", "LICENSE", ".formatter.exs"]
     ]
   end
 end

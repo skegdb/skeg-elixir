@@ -366,30 +366,33 @@ defmodule Skeg.LiveTest do
 
   # ── README ───────────────────────────────────────────────────────────
 
-  # Runs the usage example of the README that ships with the package,
-  # pointed at this server as alice.
-  test "the README example runs", %{port: port} do
+  # Runs the filtered-search example of the guide that ships with the
+  # package, pointed at this server and logged in as alice: the guide's
+  # server takes no login, this one requires it.
+  test "the guide example runs", %{port: port} do
     dir = Mix.Project.deps_paths()[:skeg] || File.cwd!()
-    readme = File.read!(Path.join(dir, "README.md"))
+    guide = File.read!(Path.join(dir, "docs/elixir-guide.md"))
 
     [code] =
-      for [_, block] <- Regex.scan(~r/```elixir\n(.*?)```/s, readme),
+      for [_, block] <- Regex.scan(~r/```elixir\n(.*?)```/s, guide),
           block =~ "Skeg.start_link(host:",
           do: block
 
     {alice, password} = @alice
 
     code =
-      code
-      |> replace_once("port: 6379", "port: #{port}")
-      |> replace_once(~s({"alice", "secret"}), inspect({alice, password}))
+      replace_once(
+        code,
+        ~s|Skeg.start_link(host: "127.0.0.1", port: 6379)|,
+        ~s|Skeg.start_link(host: "127.0.0.1", port: #{port}, auth: #{inspect({alice, password})})|
+      )
 
     {result, _binding} = Code.eval_string(code)
     assert result == :ok
   end
 
   defp replace_once(code, from, to) do
-    assert [_, _] = String.split(code, from), "README example no longer has #{from}"
+    assert [_, _] = String.split(code, from), "guide example no longer has #{from}"
     String.replace(code, from, to)
   end
 
